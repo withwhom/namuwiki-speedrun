@@ -21,8 +21,9 @@
     </div>
   </section>
 
-  <section>
+  <section class="bib" aria-labelledby="daily-title">
     <h2 id="daily-title">오늘의 문제</h2>
+    <p class="number" id="daily-no" aria-label="문제 번호"></p>
     <p class="route" id="daily-route"></p>
     <p class="meta" id="daily-best"></p>
     <button id="daily-start" class="btn primary">시작</button>
@@ -42,10 +43,10 @@
     <ul class="records" id="recent"></ul>
   </section>
 
-  <section>
-    <h2>문제별 최고 기록</h2>
+  <details>
+    <summary>문제별 최고 기록</summary>
     <ul class="records" id="best"></ul>
-  </section>
+  </details>
 
   <details id="custom">
     <summary>직접 입력</summary>

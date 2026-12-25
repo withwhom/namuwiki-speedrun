@@ -1,79 +1,90 @@
 // 게임 화면(HUD, 결과 화면). Shadow DOM 안에 그려서 나무위키 스타일과 섞이지 않게 한다.
-// 상태는 background.js가 chrome.storage.local의 'game'에 쓰고, 여기서는 그 값을 보여주기만 한다.
+// 상태는 background.js가 chrome.storage.local의 'game'과 'invite'에 쓰고, 여기서는 그 값을 보여주기만 한다.
 // 나무위키 DOM에 닿는 부분은 selectors.js에만 있다.
 
 import { HUD_HOST_ID, isSiteDarkMode, setSearchHidden } from './selectors.js';
-import { buildShareText, formatDuration } from '../lib/score.js';
+import { buildShareText, formatDuration, matchResult } from '../lib/score.js';
 import { elapsedMs } from '../lib/navigation.js';
 import { isFindShortcut } from '../lib/shortcuts.js';
 
 const IS_MAC = /mac/i.test(navigator.userAgentData?.platform ?? navigator.platform ?? '');
 
+const LIGHT = `
+  --bg: #ffffff; --fg: #12203f; --muted: #55617c; --line: #cdd6e6; --chip: #edf1f8;
+  --band: #1c3faa; --band-fg: #ffffff; --accent: #1c3faa; --accent-fg: #ffffff;
+  --tape: #ffcf33; --tape-fg: #12203f; --warn-bg: #fdeaea; --warn-fg: #9b1c1c; --bad: #b3202a;
+`;
+const DARK = `
+  --bg: #151d30; --fg: #e8edf8; --muted: #a3afc8; --line: #34405b; --chip: #222c44;
+  --band: #2a4fc4; --band-fg: #ffffff; --accent: #8fb0ff; --accent-fg: #0f1a33;
+  --tape: #ffcf33; --tape-fg: #12203f; --warn-bg: #41202a; --warn-fg: #ffb9bb; --bad: #ff9a9d;
+`;
+
 const STYLE = `
 :host { all: initial; }
 .hud, .backdrop {
-  --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --line: #d1d9e0; --chip: #f3f5f7;
-  --accent: #00a495; --accent-fg: #ffffff; --warn-bg: #fff4e5; --warn-fg: #8a4b00; --bad: #c62828;
-  font: 13px/1.45 system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
-  color: var(--fg);
+  ${LIGHT}
+  font: 13px/1.5 system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  color: var(--fg); word-break: keep-all; overflow-wrap: anywhere;
 }
-@media (prefers-color-scheme: dark) {
-  .hud, .backdrop {
-    --bg: #1e2227; --fg: #e6e8eb; --muted: #a0a8b2; --line: #3a4048; --chip: #2a2f36;
-    --accent: #2bc4b4; --accent-fg: #0b1a19; --warn-bg: #3a2a12; --warn-fg: #ffcf8a; --bad: #ff8a80;
-  }
-}
-:host([data-theme="dark"]) .hud, :host([data-theme="dark"]) .backdrop {
-  --bg: #1e2227; --fg: #e6e8eb; --muted: #a0a8b2; --line: #3a4048; --chip: #2a2f36;
-  --accent: #2bc4b4; --accent-fg: #0b1a19; --warn-bg: #3a2a12; --warn-fg: #ffcf8a; --bad: #ff8a80;
-}
+@media (prefers-color-scheme: dark) { .hud, .backdrop { ${DARK} } }
+:host([data-theme="dark"]) .hud, :host([data-theme="dark"]) .backdrop { ${DARK} }
 * { box-sizing: border-box; }
 button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible, textarea:focus-visible { outline: 3px solid var(--tape); outline-offset: 1px; }
 .hud {
   position: fixed; z-index: 2147483646; width: 280px; max-width: calc(100vw - 16px);
-  background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
-  box-shadow: 0 6px 24px rgba(0,0,0,.18); overflow: hidden;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(18,32,63,.22); overflow: hidden;
 }
 .bar {
-  display: flex; align-items: center; gap: 10px; padding: 8px 10px;
-  background: var(--accent); color: var(--accent-fg); cursor: grab; user-select: none; touch-action: none;
+  display: flex; align-items: baseline; gap: 10px; padding: 7px 10px;
+  background: var(--band); color: var(--band-fg); cursor: grab; user-select: none; touch-action: none;
 }
 .bar.dragging { cursor: grabbing; }
-.time { font-weight: 700; font-size: 16px; font-variant-numeric: tabular-nums; }
+.time { font-weight: 800; font-size: 20px; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .clicks { font-weight: 600; }
 .spacer { flex: 1; }
 .icon { border: 0; background: transparent; color: inherit; font-size: 14px; padding: 0 4px; line-height: 1; }
 .body { padding: 10px; display: grid; gap: 8px; }
 .hud.collapsed .body { display: none; }
 .target { color: var(--muted); }
-.target strong { color: var(--fg); }
+.goal { background: var(--tape); color: var(--tape-fg); font-weight: 700; padding: 1px 6px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .path { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px; max-height: 160px; overflow: auto; }
-.path li { background: var(--chip); border-radius: 6px; padding: 1px 6px; }
+.path li { background: var(--chip); border-radius: 3px; padding: 1px 6px; }
 .path li.bad { color: var(--bad); font-weight: 600; }
 .path li.sep { background: transparent; padding: 0; color: var(--muted); }
-.warn { background: var(--warn-bg); color: var(--warn-fg); border-radius: 6px; padding: 6px 8px; }
-.status { color: var(--muted); }
+.warn { background: var(--warn-bg); color: var(--warn-fg); border-radius: 3px; padding: 6px 8px; }
+.status, .rival { color: var(--muted); }
 .row { display: flex; gap: 6px; justify-content: flex-end; }
-.btn { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 4px 10px; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
+.btn { border: 1px solid var(--line); background: var(--bg); border-radius: 4px; padding: 5px 12px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 700; }
 .backdrop {
   position: fixed; inset: 0; z-index: 2147483647; display: grid; place-items: center;
-  background: rgba(0,0,0,.45); padding: 16px;
+  background: rgba(18,32,63,.6); padding: 16px;
 }
+/* 시작하기 전에 시작 문서를 미리 읽지 못하게 가린다 */
+.backdrop.cover { background: #12203f; }
 .result {
-  width: 380px; max-width: 100%; max-height: calc(100vh - 32px); overflow: auto;
-  background: var(--bg); border-radius: 12px; padding: 18px; display: grid; gap: 10px;
-  box-shadow: 0 10px 40px rgba(0,0,0,.3);
+  width: 400px; max-width: 100%; max-height: calc(100vh - 32px); overflow: auto;
+  background: var(--bg); border-radius: 6px;
 }
-.result h2 { margin: 0; font-size: 18px; }
-.route { font-weight: 600; }
-.stats { display: flex; gap: 16px; font-size: 15px; }
-.stats b { font-size: 20px; font-variant-numeric: tabular-nums; }
-.share { width: 100%; min-height: 96px; resize: vertical; font: 13px/1.5 ui-monospace, Menlo, monospace;
-  color: var(--fg); background: var(--chip); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+.result .head { background: var(--band); color: var(--band-fg); padding: 12px 18px; }
+.result h2 { margin: 0; font-size: 18px; line-height: 1.3; }
+.result .inner { padding: 16px 18px 18px; display: grid; gap: 12px; }
+.route { font-weight: 700; font-size: 15px; }
+.stats { display: flex; align-items: baseline; gap: 18px; }
+.stats b { font-size: 40px; line-height: 1.1; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.versus { margin: 0; border-top: 1px solid var(--line); padding-top: 10px; }
+.versus strong { font-size: 15px; }
+.share { width: 100%; min-height: 96px; resize: vertical; font: inherit; word-break: break-all;
+  color: var(--fg); background: var(--chip); border: 1px solid var(--line); border-radius: 4px; padding: 8px; }
 .bad-text { color: var(--bad); font-weight: 600; }
+.note { color: var(--muted); margin: 0; }
 [hidden] { display: none !important; }
 `;
+
+const MATCH_TEXT = { win: '이겼어요!', lose: '아쉽게 졌어요.', tie: '비겼어요!' };
 
 function el(tag, props = {}, children = []) {
   const node = document.createElement(tag);
@@ -109,6 +120,7 @@ class Hud {
   constructor(tabId) {
     this.tabId = tabId;
     this.game = null;
+    this.invite = null;
     this.active = false;
     this.prefs = { x: null, y: 16, collapsed: false };
     this.shownViolations = 0;
@@ -134,13 +146,15 @@ class Hud {
     this.clicksEl = el('span', { class: 'clicks', text: '0클릭' });
     this.toggleBtn = el('button', { class: 'icon', title: '접기/펼치기', 'aria-label': '접기/펼치기', onclick: () => this.toggle() });
     this.bar = el('div', { class: 'bar' }, [this.timeEl, this.clicksEl, el('span', { class: 'spacer' }), this.toggleBtn]);
-    this.targetEl = el('strong');
+    this.targetEl = el('strong', { class: 'goal' });
+    this.rivalEl = el('div', { class: 'rival', hidden: '' });
     this.statusEl = el('div', { class: 'status' });
     this.pathEl = el('ol', { class: 'path', 'aria-label': '지나온 경로' });
     this.warnEl = el('div', { class: 'warn', role: 'alert', hidden: '' });
     const giveUp = el('button', { class: 'btn', text: '포기', onclick: () => this.giveUp() });
     this.body = el('div', { class: 'body' }, [
       el('div', { class: 'target' }, ['목표 ', this.targetEl]),
+      this.rivalEl,
       this.statusEl,
       this.pathEl,
       this.warnEl,
@@ -219,17 +233,23 @@ class Hud {
     this.active = !!this.game && (this.game.status === 'pending' || this.game.status === 'running');
     setSearchHidden(this.active);
 
+    this.otherGame = !this.game && ['pending', 'running'].includes(game?.status);
+    this.panel.hidden = !this.game;
+
     if (!this.game) {
+      if (this.invite) return this.showInvite(this.invite);
       this.host.remove();
       this.backdrop.hidden = true;
       return;
     }
-    if (!this.host.isConnected) document.documentElement.append(this.host);
+    this.attach();
     if (prev?.id !== this.game.id) this.shownViolations = 0;
 
     const g = this.game;
     this.targetEl.textContent = g.target;
     this.clicksEl.textContent = `${g.clicks}클릭`;
+    this.rivalEl.hidden = !g.rival;
+    if (g.rival) this.rivalEl.textContent = `상대 기록: ${g.rival.clicks}클릭, ${formatDuration(g.rival.durationMs)}`;
     this.statusEl.textContent = g.status === 'pending' ? '시작 문서를 여는 중…' : '';
     this.statusEl.hidden = g.status !== 'pending';
     renderPath(this.pathEl, g.path);
@@ -247,6 +267,67 @@ class Hud {
     this.tick();
   }
 
+  attach() {
+    if (!this.host.isConnected) document.documentElement.append(this.host);
+  }
+
+  openDialog(title, children, { cover = false } = {}) {
+    const dialog = el('div', { class: 'result', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, [
+      el('div', { class: 'head' }, [el('h2', { text: title })]),
+      el('div', { class: 'inner' }, children),
+    ]);
+    this.backdrop.classList.toggle('cover', cover);
+    this.backdrop.replaceChildren(dialog);
+    this.backdrop.hidden = false;
+  }
+
+  setInvite(invite) {
+    this.invite = invite?.tabId === this.tabId ? invite : null;
+  }
+
+  // 도전장 링크로 열린 탭: 시작을 누르면 그때부터 시간을 잰다
+  showInvite({ start, target, rival }) {
+    this.attach();
+    this.resultFor = null;
+    const startBtn = el('button', { class: 'btn primary', text: '시작', onclick: () => send('invite:accept') });
+    this.openDialog(
+      rival ? '도전장이 왔어요' : '이 문제에 도전할까요?',
+      [
+        el('div', { class: 'route' }, [`${start} → `, el('span', { class: 'goal', text: target })]),
+        rival
+          ? el('div', { class: 'stats' }, [
+              el('span', {}, [el('b', { text: String(rival.clicks) }), ' 클릭']),
+              el('span', {}, [el('b', { text: formatDuration(rival.durationMs) })]),
+            ])
+          : null,
+        el('p', {
+          class: 'note',
+          text: rival
+            ? '이 기록을 이겨 보세요. 클릭 수가 적은 쪽이 이기고, 같으면 빠른 쪽이 이겨요.'
+            : '본문 링크만 눌러 목표 문서까지 가세요. 시작을 누르면 시간을 재요.',
+        }),
+        this.otherGame ? el('p', { class: 'bad-text', text: '다른 탭에서 진행 중인 게임은 포기로 기록돼요.' }) : null,
+        el('div', { class: 'row' }, [
+          el('button', { class: 'btn', text: '그냥 문서 보기', onclick: () => send('invite:dismiss') }),
+          startBtn,
+        ]),
+      ],
+      { cover: true },
+    );
+    this.tick();
+    startBtn.focus();
+  }
+
+  versus(record) {
+    if (!record.rival) return null;
+    const theirs = `상대 기록: ${record.rival.clicks}클릭, ${formatDuration(record.rival.durationMs)}`;
+    const result = matchResult(record);
+    return el('p', { class: 'versus' }, [
+      el('strong', { text: result ? MATCH_TEXT[result] : '규칙 위반이 있어 승부는 무효예요.' }),
+      ` ${theirs}`,
+    ]);
+  }
+
   showWarning(text) {
     this.warnEl.textContent = text;
     this.warnEl.hidden = false;
@@ -262,7 +343,7 @@ class Hud {
     const share = el('textarea', { class: 'share', readonly: '', 'aria-label': '공유 문구' });
     share.value = shareText;
     share.rows = shareText.split('\n').length + 1;
-    const copyBtn = el('button', { class: 'btn primary', text: '공유 문구 복사' });
+    const copyBtn = el('button', { class: 'btn primary', text: '도전장 복사' });
     copyBtn.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(shareText);
@@ -274,30 +355,29 @@ class Hud {
     });
     const path = el('ol', { class: 'path', 'aria-label': '전체 경로' });
     renderPath(path, record.path.map((p) => ({ ...p, violations: p.violated ? ['x'] : [] })));
-    const dialog = el('div', { class: 'result', role: 'dialog', 'aria-label': '결과' }, [
-      el('h2', { text: '목표 도착!' }),
+    this.openDialog('목표 도착!', [
       el('div', { class: 'route', text: `${record.start} → ${record.target}` }),
       el('div', { class: 'stats' }, [
-        el('span', {}, [el('b', { text: formatDuration(record.durationMs) }), ' 시간']),
         el('span', {}, [el('b', { text: String(record.clicks) }), ' 클릭']),
+        el('span', {}, [el('b', { text: formatDuration(record.durationMs) })]),
       ]),
+      this.versus(record),
       record.violated
         ? el('div', { class: 'bad-text', text: `규칙 위반 ${record.violations.length}회: ${record.violations.join(', ')}` })
         : null,
       path,
       share,
+      el('p', { class: 'note', text: '링크를 받은 친구는 같은 문제에 바로 도전할 수 있어요.' }),
       el('div', { class: 'row' }, [
-        copyBtn,
         el('button', { class: 'btn', text: '닫기', onclick: () => send('game:dismiss') }),
+        copyBtn,
       ]),
     ]);
-    this.backdrop.replaceChildren(dialog);
-    this.backdrop.hidden = false;
   }
 
   tick() {
-    if (!this.game) return;
-    this.timeEl.textContent = formatDuration(elapsedMs(this.game, Date.now()));
+    if (!this.game && !this.invite) return;
+    if (this.game) this.timeEl.textContent = formatDuration(elapsedMs(this.game, Date.now()));
     if (isSiteDarkMode()) this.host.setAttribute('data-theme', 'dark');
     else this.host.removeAttribute('data-theme');
   }
@@ -308,11 +388,15 @@ async function main() {
   const hello = await send('hud:hello');
   if (!hello?.tabId) return;
   const hud = new Hud(hello.tabId);
-  const { game = null, hudPrefs = {} } = await chrome.storage.local.get(['game', 'hudPrefs']);
+  let { game = null, invite = null, hudPrefs = {} } = await chrome.storage.local.get(['game', 'invite', 'hudPrefs']);
   hud.setPrefs(hudPrefs);
+  hud.setInvite(invite);
   hud.update(game);
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && changes.game) hud.update(changes.game.newValue ?? null);
+    if (area !== 'local' || (!changes.game && !changes.invite)) return;
+    if (changes.game) game = changes.game.newValue ?? null;
+    if (changes.invite) hud.setInvite(changes.invite.newValue ?? null);
+    hud.update(game);
   });
 }
 

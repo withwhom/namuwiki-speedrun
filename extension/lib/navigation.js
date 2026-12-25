@@ -16,13 +16,14 @@ import { findViolations, specialPageName } from './rules.js';
 export function createGame(setup, tabId, now) {
   return {
     id: `${now}-${Math.random().toString(36).slice(2, 8)}`,
-    mode: setup.mode, // 'daily' | 'random' | 'custom'
+    mode: setup.mode, // 'daily' | 'random' | 'custom' | 'link'
     challengeId: setup.challengeId ?? null,
     dailyNo: setup.dailyNo ?? null,
     start: setup.start,
     target: setup.target,
     aliases: setup.aliases ?? [],
     exactSpacing: setup.exactSpacing ?? false,
+    rival: setup.rival ?? null, // 도전장을 보낸 사람의 기록 { clicks, durationMs }
     tabId,
     status: 'pending', // pending → running → finished | abandoned
     createdAt: now,

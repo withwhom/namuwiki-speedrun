@@ -15,20 +15,25 @@ extension/                 크롬에 "압축해제된 확장 프로그램"으로
     navigation.js          게임 상태 전이 (시작, 이동, 리다이렉트 보정, 도착, 포기)
     score.js               기록, 최고 기록, 공유 문구, 시간 형식
     daily.js               오늘의 문제 선택 (KST 기준)
+    invite.js              도전장 링크 만들기·읽기 (encodeInvite, decodeInvite), 도전장 → 게임 설정
     shortcuts.js           게임 중 막을 브라우저 찾기 단축키 판정 (isFindShortcut)
     pool.js                랜덤 도전: 문서 모음에서 두 문서 뽑기 (pickPair, 분야 먼저 고르기), 분야 목록
   content/
     loader.js              콘텐츠 스크립트 → hud.js를 동적 import
-    hud.js                 Shadow DOM HUD와 결과 화면. storage의 'game'을 보여주기만 한다
+    hud.js                 Shadow DOM HUD와 결과 화면. storage의 'game'·'invite'를 보여주기만 한다
     selectors.js           나무위키 DOM 선택자는 이 파일에만 둔다
   popup/                   팝업 (오늘의 문제, 랜덤, 기록, 맨 아래에 접힌 직접 입력)
   data/challenges.json     오늘의 문제 목록 (시작·목표 쌍)
   data/pool.json           랜덤 도전용 문서 모음 (쌍이 아니라 문서 하나씩)
+  icons/                   design/icon.svg(48·128)와 design/icon-small.svg(16·32)에서 만든 PNG
+site/                      웹사이트 (GitHub Pages). 확장의 lib·data를 그대로 불러다 쓴다
+scripts/build-site.mjs     site + lib + data + icons + 설치용 zip → dist/ (dist는 커밋하지 않는다)
+design/                    아이콘과 미리보기 이미지 원본
 test/unit/                 node --test 단위 테스트 (npm test)
 test/e2e/                  Playwright + 가짜 나무위키 페이지 (npm run test:e2e)
 ```
 
-상태 흐름: `background.js`만 `game`·`records`·`best`를 쓴다. `hud.js`와 팝업은 읽고, 바꿀 일이 있으면 `chrome.runtime.sendMessage`(`game:start`, `game:abandon`, `game:dismiss`, `game:resume`)로 요청한다. `hudPrefs`만 `hud.js`가 직접 쓴다.
+상태 흐름: `background.js`만 `game`·`records`·`best`·`invite`를 쓴다. `hud.js`와 팝업은 읽고, 바꿀 일이 있으면 `chrome.runtime.sendMessage`(`game:start`, `game:abandon`, `game:dismiss`, `game:resume`, `invite:accept`, `invite:dismiss`)로 요청한다. `hudPrefs`만 `hud.js`가 직접 쓴다.
 
 ## 핵심 원칙
 
@@ -38,6 +43,13 @@ test/e2e/                  Playwright + 가짜 나무위키 페이지 (npm run t
 4. 외부 서버, 원격 코드, 분석 도구를 쓰지 않는다. 라이브러리를 확장에 넣지 않는다.
 5. 확인되지 않은 나무위키 동작은 코드 주석에 `[T1]`, `[R2]`처럼 번호를 붙여 적는다. 사실로 확인되면 주석을 고친다.
 6. 새 로직은 `lib/`에 순수 함수로 넣고 `test/unit/`에 테스트를 붙인다.
+
+## 도전장 링크
+
+- 링크 형식(`lib/invite.js`)을 바꾸면 이미 퍼진 링크가 깨진다. 필드는 뒤에만 덧붙이고 기존 순서는 바꾸지 않는다.
+- 코드는 누구나 만들 수 있는 입력이다. `decodeInvite`로 검사하고 화면에는 `textContent`로만 넣는다.
+- 확장과 사이트는 서로 직접 통신하지 않는다. 사이트는 `/w/시작문서#speedrun=코드` 주소로 보내기만 하므로 확장 권한이 늘지 않는다.
+- 배포할 때는 `extension/manifest.json`과 `package.json`의 버전을 함께 올린다.
 
 ## 문제 목록 추가 규칙 (`extension/data/challenges.json`)
 

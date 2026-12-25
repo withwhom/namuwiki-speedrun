@@ -1,11 +1,12 @@
 {
   "name": "namuwiki-speedrun",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "나무위키 스피드런 크롬 확장 (확장 자체는 extension/ 폴더, 빌드 없음)",
   "type": "module",
   "scripts": {
     "test": "node --test test/unit/*.test.js",
+    "build:site": "node scripts/build-site.mjs",
     "test:e2e": "node --test test/e2e/*.test.js"
   },
   "devDependencies": {
