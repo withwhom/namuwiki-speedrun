@@ -3,12 +3,16 @@
 
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { SITE_URL, inviteFromSiteUrl, siteInviteUrl } from '../../extension/lib/invite.js';
 import { fakePageHtml } from './fake-namu.js';
 
 const EXT = fileURLToPath(new URL('../../extension', import.meta.url));
+
+const DIST = fileURLToPath(new URL('../../dist/', import.meta.url));
 
 let context;
 let worker;
@@ -16,6 +20,7 @@ let extensionId;
 const seen = { namu: [], blocked: [] };
 
 before(async () => {
+  execFileSync('node', [fileURLToPath(new URL('../../scripts/build-site.mjs', import.meta.url))]);
   context = await chromium.launchPersistentContext('', {
     channel: 'chromium', // 확장은 새 headless 모드가 있는 Chromium에서만 불러올 수 있다
     headless: true,
@@ -26,6 +31,10 @@ before(async () => {
     if (url.startsWith('https://namu.wiki/')) {
       seen.namu.push(url);
       return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: fakePageHtml() });
+    }
+    if (url.startsWith(SITE_URL)) {
+      const file = DIST + (decodeURIComponent(new URL(url).pathname.slice(new URL(SITE_URL).pathname.length)) || 'index.html');
+      return existsSync(file) ? route.fulfill({ path: file }) : route.fulfill({ status: 404 });
     }
     if (/^(chrome-extension|about|data|blob):/.test(url)) return route.continue();
     seen.blocked.push(url);
@@ -107,7 +116,8 @@ test('시작 → 링크 3번(일반 로드, pushState, 리다이렉트) → 목�
   await result.waitFor();
   assert.match(await result.innerText(), /목표 도착!/);
   const share = await result.locator('textarea').inputValue();
-  assert.match(share, /^나무위키 스피드런 \(직접 입력\)\n짜장면 → 아이작 뉴턴\n3클릭 · \d+:\d\d$/);
+  assert.match(share, /^나무위키 스피드런 \(직접 입력\)\n짜장면 → 아이작 뉴턴\n3클릭 · \d+:\d\d\nhttps:/);
+  assert.equal(inviteFromSiteUrl(share.split('\n').at(-1)).rival.clicks, 3);
 
   const { game, records } = await storage(['game', 'records']);
   assert.equal(game.status, 'finished');
@@ -166,6 +176,58 @@ test('랜덤 도전은 문서 모음에서 시작과 목표를 뽑는다', async
 
   page.once('dialog', (d) => d.accept());
   await page.locator('#namu-speedrun-hud').getByText('포기').click();
+});
+
+test('도전장 링크: 사이트 → 나무위키 → 시작 → 승리', async () => {
+  const page = await context.newPage();
+  await page.goto(siteInviteUrl({ start: '짜장면', target: '아이작 뉴턴', clicks: 9, durationMs: 60_000 }));
+  await page.locator('#bib-title').filter({ hasText: '도전장이 왔어요' }).waitFor();
+  assert.equal(await page.locator('#score-clicks').textContent(), '9');
+  await page.click('#bib-go');
+
+  const dialog = page.locator('#namu-speedrun-hud .result');
+  await dialog.filter({ hasText: '도전장이 왔어요' }).waitFor();
+  assert.equal((await storage('game')).game?.status === 'running', false); // 시작 전에는 시간이 가지 않는다
+  await dialog.getByRole('button', { name: '시작' }).click();
+  const started = await waitForGame((g) => g?.status === 'running');
+  assert.equal(started.clicks, 0);
+  assert.equal(started.violations.length, 0);
+  await page.locator('#namu-speedrun-hud .rival').filter({ hasText: '9클릭' }).waitFor();
+
+  await page.click('a[href="/w/' + encodeURIComponent('중국') + '"]');
+  await waitForGame((g) => g.clicks === 1);
+  await page.click('a[data-spa]');
+  await waitForGame((g) => g.clicks === 2);
+  await page.click('a[href="/w/' + encodeURIComponent('뉴턴') + '"]');
+  await dialog.filter({ hasText: '이겼어요!' }).waitFor();
+  await dialog.getByRole('button', { name: '닫기' }).click();
+  await page.locator('#namu-speedrun-hud').waitFor({ state: 'detached' });
+});
+
+test('도전장을 거절하면 게임 없이 문서만 남는다', async () => {
+  const page = await context.newPage();
+  await page.goto(siteInviteUrl({ start: '짜장면', target: '아이작 뉴턴' }));
+  await page.locator('#bib-title').filter({ hasText: '친구가 보낸 문제' }).waitFor();
+  await page.click('#bib-go');
+  const hud = page.locator('#namu-speedrun-hud');
+  await hud.getByRole('button', { name: '그냥 문서 보기' }).click();
+  await hud.waitFor({ state: 'detached' });
+  const { game, invite } = await storage(['game', 'invite']);
+  assert.equal(game ?? null, null);
+  assert.equal(invite, null);
+});
+
+test('사이트: 오늘의 문제, 랜덤, 깨진 링크', async () => {
+  const page = await context.newPage();
+  await page.goto(SITE_URL);
+  await page.locator('#bib-number').filter({ hasText: /^\d+$/ }).waitFor();
+  const before = await page.locator('#bib-start').textContent();
+  await page.click('#bib-random');
+  await page.locator('#bib-title').filter({ hasText: '랜덤 문제' }).waitFor();
+  assert.notEqual(before, '');
+  await page.goto(`${SITE_URL}?x#c=broken`);
+  await page.locator('#bib-note').filter({ hasText: '잘려서' }).waitFor();
+  assert.ok(existsSync(DIST + 'namuwiki-speedrun.zip'));
 });
 
 test('외부로 나간 요청이 없다', () => {

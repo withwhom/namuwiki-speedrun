@@ -1,5 +1,6 @@
 // 기록, 최고 기록, 공유 문구.
 
+import { siteInviteUrl } from './invite.js';
 import { elapsedMs } from './navigation.js';
 import { titleKey } from './title.js';
 
@@ -34,6 +35,7 @@ export function buildRecord(game) {
     path: game.path.map((p) => ({ title: p.title, via: p.via, special: !!p.special, violated: p.violations.length > 0 })),
     violations: game.violations.map((v) => v.label),
     violated: game.violations.length > 0,
+    rival: game.rival ?? null,
     endedAt: game.finishedAt ?? game.createdAt,
   };
 }
@@ -59,9 +61,20 @@ export function updateBest(best, record) {
   return { ...best, [record.key]: record };
 }
 
+// 도전장을 보낸 사람과의 승부: 'win' | 'lose' | 'tie'. 겨룰 수 없으면 null
+// 도전장에는 시간이 초 단위로 담기므로 초까지만 비교한다.
+export function matchResult(record) {
+  if (!record.rival || !isValidForBest(record)) return null;
+  const mine = { clicks: record.clicks, durationMs: Math.floor(record.durationMs / 1000) };
+  const theirs = { clicks: record.rival.clicks, durationMs: Math.floor(record.rival.durationMs / 1000) };
+  if (isBetter(mine, theirs)) return 'win';
+  return isBetter(theirs, mine) ? 'lose' : 'tie';
+}
+
 export function shareHeading(record) {
   if (record.mode === 'daily' && record.dailyNo != null) return `나무위키 스피드런 #${record.dailyNo}`;
   if (record.mode === 'random') return '나무위키 스피드런 (랜덤)';
+  if (record.mode === 'link') return '나무위키 스피드런';
   return '나무위키 스피드런 (직접 입력)';
 }
 
@@ -72,6 +85,7 @@ export function buildShareText(record) {
     `${record.clicks}클릭 · ${formatDuration(record.durationMs)}`,
   ];
   if (record.violated) lines.push('⚠ 규칙 위반 기록');
+  lines.push(siteInviteUrl(record));
   return lines.join('\n');
 }
 

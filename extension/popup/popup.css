@@ -1,51 +1,73 @@
+/* 숫자만 담은 Black Han Sans (SIL OFL 1.1, OFL.txt) */
+@font-face { font-family: "Bib"; src: url("bib-digits.woff2") format("woff2"); }
 :root {
-  --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --line: #d1d9e0; --chip: #f3f5f7;
-  --accent: #00a495; --accent-fg: #ffffff; --bad: #c62828;
+  --bg: #e9eef7; --paper: #ffffff; --fg: #12203f; --muted: #55617c; --line: #c6d0e3; --chip: #d3ddef;
+  --band: #1c3faa; --band-fg: #ffffff; --accent: #1c3faa; --accent-fg: #ffffff;
+  --tape: #ffcf33; --tape-fg: #12203f; --bad: #b3202a;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1e2227; --fg: #e6e8eb; --muted: #a0a8b2; --line: #3a4048; --chip: #2a2f36;
-    --accent: #2bc4b4; --accent-fg: #0b1a19; --bad: #ff8a80;
+    --bg: #0f1628; --paper: #1a243b; --fg: #e8edf8; --muted: #a3afc8; --line: #34405b; --chip: #222c44;
+    --band: #2a4fc4; --accent: #8fb0ff; --accent-fg: #0f1a33; --bad: #ff9a9d;
   }
 }
 * { box-sizing: border-box; }
 body {
-  margin: 0; width: 360px; padding: 12px 14px 16px;
-  font: 13px/1.45 system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
-  background: var(--bg); color: var(--fg);
+  margin: 0; width: 360px; padding: 14px 16px 18px;
+  font: 13px/1.5 system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  background: var(--bg); color: var(--fg); word-break: keep-all; overflow-wrap: anywhere;
 }
 h1 { font-size: 16px; margin: 0; }
-h2 { font-size: 13px; margin: 0 0 6px; color: var(--muted); font-weight: 600; }
-p { margin: 0 0 6px; }
+h2 { font-size: 13px; margin: 0 0 4px; font-weight: 700; }
+p { margin: 0 0 8px; }
+header { padding-bottom: 12px; }
+header p { margin: 0; }
 .hint, .meta { color: var(--muted); }
-section { border-top: 1px solid var(--line); padding: 10px 0; }
-header { padding-bottom: 8px; }
-details { border-top: 1px solid var(--line); padding: 10px 0; }
-summary { font-size: 13px; color: var(--muted); font-weight: 600; cursor: pointer; user-select: none; }
-details[open] summary { margin-bottom: 6px; }
-.route { font-weight: 600; font-size: 14px; }
+section, details { padding: 12px 0; border-top: 1px solid var(--line); }
+summary { font-weight: 700; cursor: pointer; user-select: none; }
+details[open] summary { margin-bottom: 8px; }
+
+/* 오늘의 문제: 달리기 대회 배번표. 위쪽 점 두 개는 옷핀 구멍 */
+.bib {
+  position: relative; margin-bottom: 14px; padding: 0 16px 16px; border: 0; border-radius: 6px;
+  background: var(--paper); text-align: center; overflow: hidden;
+}
+.bib h2 {
+  margin: 0 -16px; padding: 4px 28px; background: var(--band); color: var(--band-fg);
+  background-image:
+    radial-gradient(circle at 12px 50%, var(--bg) 4px, transparent 4.5px),
+    radial-gradient(circle at calc(100% - 12px) 50%, var(--bg) 4px, transparent 4.5px);
+}
+.number { font: 88px/1 "Bib", system-ui, sans-serif; margin: 12px 0 6px; }
+.bib .route { font-size: 16px; }
+.bib .btn { width: 100%; padding: 8px; font-size: 14px; }
+
+.route { font-weight: 700; font-size: 14px; }
+.goal { background: var(--tape); color: var(--tape-fg); padding: 1px 6px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .row { display: flex; gap: 6px; }
 .btn {
   font: inherit; color: inherit; cursor: pointer;
-  border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 5px 12px;
+  border: 1px solid var(--line); background: var(--paper); border-radius: 4px; padding: 5px 12px;
 }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
-.btn.small { padding: 1px 8px; font-size: 12px; }
-form { display: grid; gap: 6px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 700; }
+.btn.small { padding: 2px 8px; font-size: 12px; }
+:is(button, input, summary):focus-visible { outline: 3px solid var(--tape); outline-offset: 1px; }
+form { display: grid; gap: 8px; }
 form .btn { justify-self: start; }
 label { display: grid; gap: 2px; color: var(--muted); }
 input {
-  font: inherit; color: var(--fg); background: var(--chip);
-  border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px;
+  font: inherit; color: var(--fg); background: var(--paper);
+  border: 1px solid var(--line); border-radius: 4px; padding: 5px 8px;
 }
-.error { color: var(--bad); min-height: 0; margin: 0; }
+.error { color: var(--bad); margin: 0; }
 .error:empty { display: none; }
-.records { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.records li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }
+.records { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.records li { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; align-items: center; }
 .records .title { font-weight: 600; }
 .records .sub { color: var(--muted); font-size: 12px; grid-column: 1; }
 .records .btn { grid-row: 1 / span 2; grid-column: 2; }
-.badge { display: inline-block; border-radius: 4px; padding: 0 5px; font-size: 11px; background: var(--chip); margin-left: 4px; }
+.records .empty { display: block; color: var(--muted); }
+.badge { display: inline-block; border-radius: 3px; padding: 0 5px; font-size: 11px; background: var(--chip); margin-left: 4px; }
+.badge.win { background: var(--tape); color: var(--tape-fg); }
 .badge.bad { color: var(--bad); }
-.empty { color: var(--muted); }

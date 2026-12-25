@@ -8,8 +8,10 @@ import {
   formatDuration,
   formatPath,
   isBetter,
+  matchResult,
   updateBest,
 } from '../../extension/lib/score.js';
+import { inviteFromSiteUrl } from '../../extension/lib/invite.js';
 import { applyNavigation, createGame } from '../../extension/lib/navigation.js';
 
 const link = (t) => ({ url: 'https://namu.wiki/w/' + encodeURIComponent(t), transitionType: 'link', source: 'commit' });
@@ -30,7 +32,10 @@ test('시간 형식', () => {
 test('공유 문구 (오늘의 문제)', () => {
   const g = finishedGame({}, ['짜장면', 'a', 'b', 'c', 'd', '아이작 뉴턴'], 26_600);
   const r = buildRecord(g);
-  assert.equal(buildShareText(r), '나무위키 스피드런 #12\n짜장면 → 아이작 뉴턴\n5클릭 · 2:13');
+  const lines = buildShareText(r).split('\n');
+  assert.deepEqual(lines.slice(0, 3), ['나무위키 스피드런 #12', '짜장면 → 아이작 뉴턴', '5클릭 · 2:13']);
+  assert.equal(lines.length, 4);
+  assert.deepEqual(inviteFromSiteUrl(lines[3]).rival, { clicks: 5, durationMs: 133_000 });
 });
 
 test('공유 문구 (랜덤, 직접, 위반)', () => {
@@ -39,7 +44,7 @@ test('공유 문구 (랜덤, 직접, 위반)', () => {
   const c = buildRecord(finishedGame({ mode: 'custom', challengeId: null, dailyNo: null }, ['짜장면', '틀:x', '아이작 뉴턴']));
   const text = buildShareText(c);
   assert.match(text, /^나무위키 스피드런 \(직접 입력\)\n/);
-  assert.match(text, /⚠ 규칙 위반 기록$/);
+  assert.match(text, /\n⚠ 규칙 위반 기록\nhttps:/);
 });
 
 test('기록 내용', () => {
@@ -74,4 +79,15 @@ test('최근 기록은 최신순, 최대 개수 유지', () => {
   let list = [];
   for (let i = 0; i < 5; i++) list = addRecord(list, { id: String(i) }, 3);
   assert.deepEqual(list.map((r) => r.id), ['4', '3', '2']);
+});
+
+test('도전장 승부: 클릭 수 → 시간 순, 초 단위로 비교', () => {
+  const vs = (clicks, durationMs, extra = {}) =>
+    matchResult({ status: 'finished', violated: false, clicks, durationMs, rival: { clicks: 5, durationMs: 100_000 }, ...extra });
+  assert.equal(vs(4, 999_000), 'win');
+  assert.equal(vs(5, 99_000), 'win');
+  assert.equal(vs(5, 100_900), 'tie');
+  assert.equal(vs(6, 1000), 'lose');
+  assert.equal(vs(1, 1000, { violated: true }), null);
+  assert.equal(vs(1, 1000, { rival: null }), null);
 });

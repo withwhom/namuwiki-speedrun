@@ -1,6 +1,6 @@
 import { dailyChallenge, kstDate } from '../lib/daily.js';
 import { pickPair } from '../lib/pool.js';
-import { buildShareText, challengeKey, formatDuration, shareHeading } from '../lib/score.js';
+import { buildShareText, challengeKey, formatDuration, matchResult, shareHeading } from '../lib/score.js';
 import { namespaceOf } from '../lib/rules.js';
 import { normalizeTitle, sameTitle } from '../lib/title.js';
 
@@ -48,17 +48,20 @@ function recordLine(record, { showCopy }) {
   const badges = [];
   if (record.mode === 'daily') badges.push(el('span', { class: 'badge', text: `#${record.dailyNo}` }));
   if (record.mode === 'random') badges.push(el('span', { class: 'badge', text: '랜덤' }));
+  if (record.mode === 'link') badges.push(el('span', { class: 'badge', text: record.rival ? '도전장' : '링크' }));
   if (record.mode === 'custom') badges.push(el('span', { class: 'badge', text: '직접' }));
   if (record.status === 'abandoned') badges.push(el('span', { class: 'badge', text: '포기' }));
+  const match = matchResult(record);
+  if (match) badges.push(el('span', { class: `badge ${match}`, text: { win: '승리', lose: '패배', tie: '무승부' }[match] }));
   if (record.violated) badges.push(el('span', { class: 'badge bad', text: '규칙 위반' }));
   const date = new Date(record.endedAt).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' });
-  const sub = `${record.clicks}클릭 · ${formatDuration(record.durationMs)} · ${date}`;
+  const sub = `${record.clicks}클릭, ${formatDuration(record.durationMs)} (${date})`;
   const copy =
     showCopy && record.status === 'finished'
       ? el('button', {
           class: 'btn small',
-          text: '복사',
-          title: `${shareHeading(record)} 공유 문구 복사`,
+          text: '도전장 복사',
+          title: `${shareHeading(record)} 도전장 복사`,
           onclick: async (e) => {
             await navigator.clipboard.writeText(buildShareText(record));
             e.target.textContent = '복사됨';
@@ -70,6 +73,10 @@ function recordLine(record, { showCopy }) {
     el('span', { class: 'sub', text: sub }),
     copy,
   ]);
+}
+
+function showRoute(node, start, target) {
+  node.replaceChildren(`${start} → `, el('span', { class: 'goal', text: target }));
 }
 
 function renderList(list, records, opts) {
@@ -94,7 +101,7 @@ async function main() {
   if (game && (game.status === 'pending' || game.status === 'running')) {
     $('current').hidden = false;
     $('current-route').textContent = `${game.start} → ${game.target}`;
-    $('current-meta').textContent = `${game.clicks}클릭 · 현재 문서: ${game.currentTitle ?? '시작 전'}`;
+    $('current-meta').textContent = `${game.clicks}클릭, 지금 문서: ${game.currentTitle ?? '시작 전'}`;
     $('resume').addEventListener('click', async () => {
       await chrome.runtime.sendMessage({ type: 'game:resume' });
       window.close();
@@ -109,11 +116,11 @@ async function main() {
   // 오늘의 문제
   const daily = dailyChallenge(challenges, today);
   if (daily) {
-    $('daily-title').textContent = `오늘의 문제 #${daily.number}`;
-    $('daily-route').textContent = `${daily.challenge.start} → ${daily.challenge.target}`;
+    $('daily-no').textContent = daily.number;
+    showRoute($('daily-route'), daily.challenge.start, daily.challenge.target);
     const myBest = best[challengeKey({ challengeId: daily.challenge.id })];
     $('daily-best').textContent = myBest
-      ? `내 최고 기록: ${myBest.clicks}클릭 · ${formatDuration(myBest.durationMs)}`
+      ? `내 최고 기록: ${myBest.clicks}클릭, ${formatDuration(myBest.durationMs)}`
       : '아직 도전하지 않았어요.';
     $('daily-start').addEventListener('click', () =>
       startGame(challengeSetup('daily', daily.challenge, daily.number), game),
@@ -124,7 +131,7 @@ async function main() {
 
   // 랜덤 도전: 문서 모음에서 시작 문서와 목표 문서를 따로 뽑는다.
   let pick = pickPair(docs);
-  const showPick = () => ($('random-route').textContent = pick ? `${pick.start.title} → ${pick.target.title}` : '');
+  const showPick = () => pick && showRoute($('random-route'), pick.start.title, pick.target.title);
   showPick();
   $('random-reroll').addEventListener('click', () => {
     pick = pickPair(docs);
