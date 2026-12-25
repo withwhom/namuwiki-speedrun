@@ -6,9 +6,10 @@
 // # 뒤는 서버로 전송되지 않으므로 사이트에도 나무위키에도 코드가 남지 않는다.
 // 코드는 누구나 만들 수 있으니 decodeInvite가 형식을 검사한다. 화면에는 textContent로만 넣는다.
 //
-// 확인 필요한 가정:
+// 가정 목록. 맥북에서 실제로 확인한 것은 '확인됨'으로 표시한다:
 // [I1] 나무위키가 처음 열릴 때 webNavigation.onCommitted의 url에 # 뒤가 그대로 들어온다.
 //      페이지 스크립트가 나중에 #를 지워도 상관없다.
+//      확인됨 2026-12-25: 일반 문서(짜장면)와 리다이렉트 문서(BTS) 모두 시작 창이 뜬다.
 
 import { dailyChallenge } from './daily.js';
 import { namespaceOf } from './rules.js';
