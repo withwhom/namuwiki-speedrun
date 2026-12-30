@@ -11,6 +11,8 @@
     <p class="hint">본문 링크만 눌러 목표 문서까지 가세요.</p>
   </header>
 
+  <p class="update" id="update" hidden>새 버전(<span id="update-version"></span>)이 나왔어요. <a id="update-link" target="_blank" rel="noopener">업데이트 방법 보기</a></p>
+
   <section id="current" hidden>
     <h2>진행 중</h2>
     <p class="route" id="current-route"></p>
@@ -25,6 +27,7 @@
     <h2 id="daily-title">오늘의 문제</h2>
     <p class="number" id="daily-no" aria-label="문제 번호"></p>
     <p class="route" id="daily-route"></p>
+    <p class="streak" id="daily-streak" hidden></p>
     <p class="meta" id="daily-best"></p>
     <button id="daily-start" class="btn primary">시작</button>
   </section>

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DAILY_EPOCH, dailyChallenge, dailyNumber, kstDate } from '../../extension/lib/daily.js';
+import { DAILY_EPOCH, NO_REPEAT_FROM, dailyChallenge, dailyNumber, kstDate } from '../../extension/lib/daily.js';
 import { namespaceOf } from '../../extension/lib/rules.js';
 import { normalizeTitle, sameTitle } from '../../extension/lib/title.js';
 
@@ -51,6 +51,24 @@ test('나중에 문제를 추가해도 지난 날짜의 문제는 바뀌지 않�
   // 공개일 이후에는 새 문제도 나올 수 있다
   const later = datesFrom('2027-01-01', 120).map((d) => dailyChallenge([...challenges, ...added], d).challenge.id);
   assert.ok(later.some((id) => id >= 1000));
+});
+
+test('이미 공개된 날짜의 문제는 예전 그대로다', () => {
+  const known = { '2026-10-30': 24, '2026-11-17': 12, '2026-12-25': 48, '2026-12-30': 126, '2027-01-09': 25 };
+  for (const [d, id] of Object.entries(known)) assert.equal(dailyChallenge(challenges, d).challenge.id, id, d);
+});
+
+test('NO_REPEAT_FROM부터는 100일 안에 같은 문제가 다시 나오지 않는다', () => {
+  const lastSeen = new Map();
+  datesFrom(DAILY_EPOCH, 800).forEach((d, i) => {
+    const { id } = dailyChallenge(challenges, d).challenge;
+    if (d >= NO_REPEAT_FROM && lastSeen.has(id)) assert.ok(i - lastSeen.get(id) > 100, `${d}: ${id}`);
+    lastSeen.set(id, i);
+  });
+});
+
+test('문제가 하나뿐이어도 고를 수 있다', () => {
+  assert.equal(dailyChallenge(challenges.slice(0, 1), '2027-03-01').challenge.id, 1);
 });
 
 test('에포크 이전 날짜는 #1로 맞춘다', () => {

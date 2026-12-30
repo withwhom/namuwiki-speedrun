@@ -43,6 +43,11 @@ details[open] summary { margin-bottom: 8px; }
 .bib .route { font-size: 16px; }
 .bib .btn { width: 100%; padding: 8px; font-size: 14px; }
 
+.streak { font-weight: 700; margin-bottom: 2px; }
+.update { background: var(--paper); border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; margin-bottom: 12px; }
+.update a { color: var(--accent); }
+[hidden] { display: none !important; }
+
 .route { font-weight: 700; font-size: 14px; }
 .goal { background: var(--tape); color: var(--tape-fg); padding: 1px 6px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .row { display: flex; gap: 6px; }

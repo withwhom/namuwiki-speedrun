@@ -7,7 +7,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { SITE_URL, inviteFromSiteUrl, siteInviteUrl } from '../../extension/lib/invite.js';
+import { SITE_URL, inviteFromSiteUrl, namuInviteUrl, siteInviteUrl } from '../../extension/lib/invite.js';
+import { dailyNumber, kstDate } from '../../extension/lib/daily.js';
 import { fakePageHtml } from './fake-namu.js';
 
 const EXT = fileURLToPath(new URL('../../extension', import.meta.url));
@@ -50,6 +51,10 @@ after(async () => {
 
 async function storage(keys) {
   return worker.evaluate((k) => chrome.storage.local.get(k), keys);
+}
+
+async function storageSet(items) {
+  return worker.evaluate((i) => chrome.storage.local.set(i), items);
 }
 
 async function startCustomGame(start, target) {
@@ -215,6 +220,66 @@ test('도전장을 거절하면 게임 없이 문서만 남는다', async () => 
   const { game, invite } = await storage(['game', 'invite']);
   assert.equal(game ?? null, null);
   assert.equal(invite, null);
+});
+
+test('도전장을 받고 설치 안내로 내려가도 도전장이 남는다', async () => {
+  const page = await context.newPage();
+  await page.goto(siteInviteUrl({ start: '짜장면', target: '아이작 뉴턴', clicks: 9, durationMs: 60_000 }));
+  await page.locator('#bib-title').filter({ hasText: '도전장이 왔어요' }).waitFor();
+  await page.click('nav a[href="#install"]');
+  assert.match(page.url(), /#c=/);
+  await page.reload();
+  await page.locator('#install-go').filter({ hasText: '짜장면 → 아이작 뉴턴 도전 받기' }).waitFor();
+  assert.equal(await page.locator('#install-go').getAttribute('href'), await page.locator('#bib-go').getAttribute('href'));
+});
+
+test('사이트가 더 새 버전이면 시작 창과 팝업에서 알려 준다', async () => {
+  const page = await context.newPage();
+  const installed = await worker.evaluate(() => chrome.runtime.getManifest().version);
+  const url = namuInviteUrl({ start: '짜장면', target: '아이작 뉴턴' }, installed);
+  const hud = page.locator('#namu-speedrun-hud');
+  await page.goto(url);
+  await hud.getByRole('button', { name: '그냥 문서 보기' }).waitFor();
+  assert.equal(await hud.getByText('새 버전').count(), 0);
+  await hud.getByRole('button', { name: '그냥 문서 보기' }).click();
+  await hud.waitFor({ state: 'detached' });
+
+  await page.goto('about:blank');
+  await page.goto(url.replace(/v=.*$/, 'v=99.0.0'));
+  await hud.getByText('새 버전(99.0.0)이 나왔어요.').waitFor();
+  await hud.getByRole('button', { name: '그냥 문서 보기' }).click();
+  await hud.waitFor({ state: 'detached' });
+
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extensionId}/popup/popup.html`);
+  await popup.locator('#update').filter({ hasText: '99.0.0' }).waitFor();
+  await storageSet({ siteVersion: installed });
+});
+
+test('오늘의 문제를 이틀째 완주하면 연속 기록이 나온다', async () => {
+  const today = dailyNumber(kstDate(Date.now()));
+  await storageSet({ streak: { lastNo: today - 1, streak: 1, longest: 1 } });
+  const page = await context.newPage();
+  await page.goto('https://namu.wiki/w/' + encodeURIComponent('영국'));
+  const tabId = await worker.evaluate(async () => (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0].id);
+  await storageSet({
+    game: {
+      id: 'daily-test', mode: 'daily', challengeId: 1, dailyNo: today, start: '영국', target: '아이작 뉴턴', aliases: [],
+      exactSpacing: false, rival: null, tabId, status: 'running', createdAt: Date.now(), startedAt: Date.now(), finishedAt: null,
+      clicks: 0, currentTitle: '영국', path: [{ title: '영국', via: 'start', at: 0, violations: [] }], violations: [],
+    },
+  });
+  await page.locator('#namu-speedrun-hud .hud').waitFor();
+  await page.click('a[href="/w/' + encodeURIComponent('뉴턴') + '"]');
+  const result = page.locator('#namu-speedrun-hud .result');
+  await result.filter({ hasText: '오늘의 문제 2일 연속 완주!' }).waitFor();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/result.png` });
+
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extensionId}/popup/popup.html`);
+  await popup.locator('#daily-streak').filter({ hasText: '오늘 완주, 2일 연속!' }).waitFor();
+  if (process.env.SHOTS) await popup.screenshot({ path: `${process.env.SHOTS}/popup.png` });
+  await result.getByRole('button', { name: '닫기' }).click();
 });
 
 test('사이트: 오늘의 문제, 랜덤, 깨진 링크', async () => {

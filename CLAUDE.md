@@ -15,6 +15,8 @@ extension/                 크롬에 "압축해제된 확장 프로그램"으로
     navigation.js          게임 상태 전이 (시작, 이동, 리다이렉트 보정, 도착, 포기)
     score.js               기록, 최고 기록, 공유 문구, 시간 형식
     daily.js               오늘의 문제 선택 (KST 기준)
+    streak.js              오늘의 문제 연속 기록
+    version.js             새 버전 안내용 버전 비교 (isNewer)
     invite.js              도전장 링크 만들기·읽기 (encodeInvite, decodeInvite), 도전장 → 게임 설정
     shortcuts.js           게임 중 막을 브라우저 찾기 단축키 판정 (isFindShortcut)
     pool.js                랜덤 도전: 문서 모음에서 두 문서 뽑기 (pickPair, 분야 먼저 고르기), 분야 목록
@@ -33,7 +35,7 @@ test/unit/                 node --test 단위 테스트 (npm test)
 test/e2e/                  Playwright + 가짜 나무위키 페이지 (npm run test:e2e)
 ```
 
-상태 흐름: `background.js`만 `game`·`records`·`best`·`invite`를 쓴다. `hud.js`와 팝업은 읽고, 바꿀 일이 있으면 `chrome.runtime.sendMessage`(`game:start`, `game:abandon`, `game:dismiss`, `game:resume`, `invite:accept`, `invite:dismiss`)로 요청한다. `hudPrefs`만 `hud.js`가 직접 쓴다.
+상태 흐름: `background.js`만 `game`·`records`·`best`·`streak`·`invite`·`siteVersion`을 쓴다. `hud.js`와 팝업은 읽고, 바꿀 일이 있으면 `chrome.runtime.sendMessage`(`game:start`, `game:abandon`, `game:dismiss`, `game:resume`, `invite:accept`, `invite:dismiss`)로 요청한다. `hudPrefs`만 `hud.js`가 직접 쓴다.
 
 ## 핵심 원칙
 
@@ -49,12 +51,14 @@ test/e2e/                  Playwright + 가짜 나무위키 페이지 (npm run t
 - 링크 형식(`lib/invite.js`)을 바꾸면 이미 퍼진 링크가 깨진다. 필드는 뒤에만 덧붙이고 기존 순서는 바꾸지 않는다.
 - 코드는 누구나 만들 수 있는 입력이다. `decodeInvite`로 검사하고 화면에는 `textContent`로만 넣는다.
 - 확장과 사이트는 서로 직접 통신하지 않는다. 사이트는 `/w/시작문서#speedrun=코드` 주소로 보내기만 하므로 확장 권한이 늘지 않는다.
+- 사이트 → 나무위키 링크에는 `&v=사이트버전`이 붙는다. 확장은 이것으로만 새 버전을 안다 (외부 요청 금지 원칙).
 - 배포할 때는 `extension/manifest.json`과 `package.json`의 버전을 함께 올린다.
 
 ## 문제 목록 추가 규칙 (`extension/data/challenges.json`)
 
 오늘의 문제는 `daily.js`가 **`since <= 날짜`인 문제만 후보로 삼아** id 순으로 정렬한 뒤 날짜 해시로 고른다. 그래서 아래를 지켜야 지난 날짜의 문제가 바뀌지 않는다.
 
+- `NO_REPEAT_FROM`(2027-01-10)부터는 최근에 나온 문제(후보의 75%)를 빼고 고른다. 이 날짜와 비율(`RECENT_SHARE`)을 바꾸면 지난 문제가 바뀌므로 그대로 둔다.
 - 기존 항목의 `id`와 `since`는 절대 바꾸거나 지우지 않는다. 문서명 오타 수정(`start`, `target`, `aliases`)은 괜찮다.
 - 문제를 더 이상 쓰고 싶지 않아도 지우지 않는다. 필요하면 `start`/`target`을 고친다.
 - 새 항목의 `id`는 지금까지의 최댓값 + 1. 다시 쓰지 않는다.

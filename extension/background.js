@@ -6,6 +6,8 @@
 //   records  최근 기록, 최신순
 //   best     문제별 최고 기록 { [challengeKey]: record }
 //   invite   도전장 링크로 열린 문제 { tabId, start, target, challengeId, rival } (없으면 null)
+//   streak   오늘의 문제 연속 기록 (lib/streak.js)
+//   siteVersion 마지막으로 연 도전장 링크에 적힌 사이트 버전. 새 버전 안내에만 쓴다
 //   hudPrefs HUD 위치·접힘 상태 (content/hud.js가 관리)
 //
 // 확인 필요한 가정:
@@ -14,9 +16,10 @@
 //      제목이 같으면 navigation.js에서 무시되므로 앵커 이동만으로 클릭이 늘지 않는다.
 
 import { kstDate } from './lib/daily.js';
-import { inviteFromNamuUrl, inviteSetup } from './lib/invite.js';
+import { inviteFromNamuUrl, inviteSetup, siteVersionFromNamuUrl } from './lib/invite.js';
 import { abandonGame, applyNavigation, createGame } from './lib/navigation.js';
 import { addRecord, buildRecord, updateBest } from './lib/score.js';
+import { streakFromRecords, updateStreak } from './lib/streak.js';
 import { docUrl, normalizeTitle } from './lib/title.js';
 
 const NAV_FILTER = { url: [{ hostEquals: 'namu.wiki' }] };
@@ -39,10 +42,12 @@ function isActive(game) {
 }
 
 async function saveRecord(game, update) {
-  const { records = [], best = {} } = await chrome.storage.local.get(['records', 'best']);
+  const stored = await chrome.storage.local.get(['records', 'best', 'streak']);
+  const { records = [], best = {}, streak = streakFromRecords(records) } = stored;
   const record = buildRecord(game);
   update.records = addRecord(records, record);
   update.best = updateBest(best, record);
+  update.streak = updateStreak(streak, record);
   return record;
 }
 
@@ -75,7 +80,8 @@ async function receiveInvite(details, game) {
   const invite = inviteFromNamuUrl(details.url);
   if (invite && !(isActive(game) && game.tabId === details.tabId)) {
     if (details.transitionQualifiers?.includes('forward_back')) return;
-    await chrome.storage.local.set({ invite: { ...invite, tabId: details.tabId } });
+    const siteVersion = siteVersionFromNamuUrl(details.url);
+    await chrome.storage.local.set({ invite: { ...invite, tabId: details.tabId }, ...(siteVersion && { siteVersion }) });
     return;
   }
   // 같은 탭이 다른 곳으로 옮겨 가면 받아 둔 도전장을 지운다. 리다이렉트로 옮겨진 것은 그대로 둔다.

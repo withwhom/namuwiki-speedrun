@@ -1,8 +1,11 @@
 import { dailyChallenge, kstDate } from '../lib/daily.js';
+import { SITE_URL } from '../lib/invite.js';
 import { pickPair } from '../lib/pool.js';
 import { buildShareText, challengeKey, formatDuration, matchResult, shareHeading } from '../lib/score.js';
 import { namespaceOf } from '../lib/rules.js';
+import { streakFromRecords, streakToday } from '../lib/streak.js';
 import { normalizeTitle, sameTitle } from '../lib/title.js';
+import { isNewer } from '../lib/version.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -92,10 +95,16 @@ async function main() {
   const [{ challenges }, { docs }, stored] = await Promise.all([
     loadData('challenges.json'),
     loadData('pool.json'),
-    chrome.storage.local.get(['game', 'records', 'best']),
+    chrome.storage.local.get(['game', 'records', 'best', 'streak', 'siteVersion']),
   ]);
-  const { game = null, records = [], best = {} } = stored;
+  const { game = null, records = [], best = {}, streak = streakFromRecords(records), siteVersion = null } = stored;
   const today = kstDate(Date.now());
+
+  if (isNewer(siteVersion, chrome.runtime.getManifest().version)) {
+    $('update-version').textContent = siteVersion;
+    $('update-link').href = `${SITE_URL}#install`;
+    $('update').hidden = false;
+  }
 
   // 진행 중 게임
   if (game && (game.status === 'pending' || game.status === 'running')) {
@@ -122,6 +131,10 @@ async function main() {
     $('daily-best').textContent = myBest
       ? `내 최고 기록: ${myBest.clicks}클릭, ${formatDuration(myBest.durationMs)}`
       : '아직 도전하지 않았어요.';
+    const { days, doneToday } = streakToday(streak, daily.number);
+    $('daily-streak').hidden = !days;
+    if (doneToday) $('daily-streak').textContent = days > 1 ? `오늘 완주, ${days}일 연속!` : '오늘 완주했어요!';
+    else $('daily-streak').textContent = `${days}일 연속 완주 중. 오늘도 이어 가세요.`;
     $('daily-start').addEventListener('click', () =>
       startGame(challengeSetup('daily', daily.challenge, daily.number), game),
     );

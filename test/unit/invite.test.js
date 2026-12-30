@@ -10,6 +10,7 @@ import {
   inviteSetup,
   namuInviteUrl,
   siteInviteUrl,
+  siteVersionFromNamuUrl,
 } from '../../extension/lib/invite.js';
 import { DAILY_EPOCH, dailyChallenge } from '../../extension/lib/daily.js';
 
@@ -22,6 +23,14 @@ test('기록을 링크에 담았다가 그대로 꺼낸다', () => {
   assert.deepEqual(inviteFromNamuUrl(namuInviteUrl(record)), expected);
   assert.ok(siteInviteUrl(record).startsWith(`${SITE_URL}#c=`));
   assert.match(encodeInvite(record), /^[A-Za-z0-9_-]+$/);
+});
+
+test('나무위키 링크에 사이트 버전을 담아도 도전장은 그대로 읽힌다', () => {
+  const url = namuInviteUrl(record, '0.3.0');
+  assert.deepEqual(inviteFromNamuUrl(url), inviteFromNamuUrl(namuInviteUrl(record)));
+  assert.equal(siteVersionFromNamuUrl(url), '0.3.0');
+  assert.equal(siteVersionFromNamuUrl(namuInviteUrl(record)), null);
+  assert.equal(siteVersionFromNamuUrl(namuInviteUrl(record, '{{VERSION}}')), null);
 });
 
 test('문제만 담으면 상대 기록은 없다. 0클릭은 기록으로 친다', () => {
