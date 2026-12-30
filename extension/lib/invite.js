@@ -14,10 +14,12 @@
 import { dailyChallenge } from './daily.js';
 import { namespaceOf } from './rules.js';
 import { docUrl, normalizeTitle, parseNamuUrl, sameTitle } from './title.js';
+import { parseVersion } from './version.js';
 
 export const SITE_URL = 'https://withwhom.github.io/namuwiki-speedrun/';
 export const SITE_PARAM = 'c';
 export const NAMU_PARAM = 'speedrun';
+export const VERSION_PARAM = 'v'; // 링크를 만든 사이트의 버전 (version.js)
 
 const MAX_TITLE = 100;
 const MAX_CODE = 2000;
@@ -91,8 +93,13 @@ export function siteInviteUrl(problem) {
   return `${SITE_URL}#${SITE_PARAM}=${encodeInvite(problem)}`;
 }
 
-export function namuInviteUrl(problem) {
-  return `${docUrl(problem.start)}#${NAMU_PARAM}=${encodeInvite(problem)}`;
+export function namuInviteUrl(problem, siteVersion = null) {
+  const version = parseVersion(siteVersion) ? `&${VERSION_PARAM}=${siteVersion}` : '';
+  return `${docUrl(problem.start)}#${NAMU_PARAM}=${encodeInvite(problem)}${version}`;
+}
+
+export function siteVersionFromNamuUrl(url) {
+  return parseVersion(hashParam(url, VERSION_PARAM));
 }
 
 export function hasSiteInvite(url) {

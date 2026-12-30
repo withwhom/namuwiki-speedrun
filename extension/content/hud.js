@@ -5,6 +5,9 @@
 import { HUD_HOST_ID, isSiteDarkMode, setSearchHidden } from './selectors.js';
 import { buildShareText, formatDuration, matchResult } from '../lib/score.js';
 import { elapsedMs } from '../lib/navigation.js';
+import { SITE_URL } from '../lib/invite.js';
+import { streakToday } from '../lib/streak.js';
+import { isNewer } from '../lib/version.js';
 import { isFindShortcut } from '../lib/shortcuts.js';
 
 const IS_MAC = /mac/i.test(navigator.userAgentData?.platform ?? navigator.platform ?? '');
@@ -121,6 +124,8 @@ class Hud {
     this.tabId = tabId;
     this.game = null;
     this.invite = null;
+    this.siteVersion = null;
+    this.streak = null;
     this.active = false;
     this.prefs = { x: null, y: 16, collapsed: false };
     this.shownViolations = 0;
@@ -306,6 +311,7 @@ class Hud {
             ? '이 기록을 이겨 보세요. 클릭 수가 적은 쪽이 이기고, 같으면 빠른 쪽이 이겨요.'
             : '본문 링크만 눌러 목표 문서까지 가세요. 시작을 누르면 시간을 재요.',
         }),
+        this.updateNotice(),
         this.otherGame ? el('p', { class: 'bad-text', text: '다른 탭에서 진행 중인 게임은 포기로 기록돼요.' }) : null,
         el('div', { class: 'row' }, [
           el('button', { class: 'btn', text: '그냥 문서 보기', onclick: () => send('invite:dismiss') }),
@@ -316,6 +322,20 @@ class Hud {
     );
     this.tick();
     startBtn.focus();
+  }
+
+  updateNotice() {
+    if (!isNewer(this.siteVersion, chrome.runtime.getManifest().version)) return null;
+    return el('p', { class: 'note' }, [
+      `새 버전(${this.siteVersion})이 나왔어요. `,
+      el('a', { href: `${SITE_URL}#install`, target: '_blank', rel: 'noopener', text: '업데이트 방법 보기' }),
+    ]);
+  }
+
+  streakNote(record) {
+    if (record.mode !== 'daily' || record.violated) return null;
+    const { days, doneToday } = streakToday(this.streak, record.dailyNo);
+    return doneToday && days > 1 ? el('p', { class: 'versus', text: `오늘의 문제 ${days}일 연속 완주!` }) : null;
   }
 
   versus(record) {
@@ -362,6 +382,7 @@ class Hud {
         el('span', {}, [el('b', { text: formatDuration(record.durationMs) })]),
       ]),
       this.versus(record),
+      this.streakNote(record),
       record.violated
         ? el('div', { class: 'bad-text', text: `규칙 위반 ${record.violations.length}회: ${record.violations.join(', ')}` })
         : null,
@@ -388,12 +409,18 @@ async function main() {
   const hello = await send('hud:hello');
   if (!hello?.tabId) return;
   const hud = new Hud(hello.tabId);
-  let { game = null, invite = null, hudPrefs = {} } = await chrome.storage.local.get(['game', 'invite', 'hudPrefs']);
+  const stored = await chrome.storage.local.get(['game', 'invite', 'hudPrefs', 'siteVersion', 'streak']);
+  let { game = null, invite = null } = stored;
+  const { hudPrefs = {}, siteVersion = null, streak = null } = stored;
+  Object.assign(hud, { siteVersion, streak });
   hud.setPrefs(hudPrefs);
   hud.setInvite(invite);
   hud.update(game);
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'local' || (!changes.game && !changes.invite)) return;
+    if (area !== 'local') return;
+    if (changes.siteVersion) hud.siteVersion = changes.siteVersion.newValue ?? null;
+    if (changes.streak) hud.streak = changes.streak.newValue ?? null;
+    if (!changes.game && !changes.invite) return;
     if (changes.game) game = changes.game.newValue ?? null;
     if (changes.invite) hud.setInvite(changes.invite.newValue ?? null);
     hud.update(game);

@@ -9,6 +9,7 @@ import { formatDuration } from './lib/score.js';
 const $ = (id) => document.getElementById(id);
 // 화면 폭이 아니라 기기 종류로 본다. 확장 프로그램은 PC에서만 쓸 수 있다.
 const isMobile = navigator.userAgentData?.mobile ?? /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+const version = document.querySelector('meta[name="app-version"]').content;
 const load = async (file) => (await fetch(`data/${file}`)).json();
 
 let docs = null;
@@ -31,7 +32,11 @@ function show({ title, number = null, note = '', problem }) {
   $('bib-go').hidden = isMobile;
   $('help').hidden = isMobile;
   $('bib-go').textContent = rival ? '도전 받기' : '나무위키에서 시작하기';
-  $('bib-go').href = namuInviteUrl(shareable(problem));
+  $('bib-go').href = namuInviteUrl(shareable(problem), version);
+  // 설치를 마친 자리에서 보던 문제로 바로 이어 간다.
+  $('install-go').href = $('bib-go').href;
+  $('install-go').textContent = `${problem.start} → ${problem.target} ${rival ? '도전 받기' : '시작하기'}`;
+  $('install-go').hidden = isMobile;
   $('bib-copy').textContent = '친구에게 보낼 링크 복사';
 }
 
@@ -79,6 +84,13 @@ $('bib-random').addEventListener('click', async () => {
   const { start, target } = pickPair(docs);
   show({ title: '랜덤 문제', problem: { start: start.title, target: target.title } });
 });
-// #install 같은 메뉴 이동에는 문제를 바꾸지 않는다.
+// #install 같은 메뉴로 옮겨 갈 때 주소의 도전장이 지워지지 않게 화면만 내린다.
+// 주소가 바뀌면 설치하고 돌아왔을 때 받은 도전장이 사라진다.
+document.addEventListener('click', (e) => {
+  const link = e.target.closest('a[href^="#"]');
+  if (!link || !hasSiteInvite(location.href) || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  document.querySelector(link.getAttribute('href')).scrollIntoView();
+});
 window.addEventListener('hashchange', () => hasSiteInvite(location.href) && render());
 render();
